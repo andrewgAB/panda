@@ -3,36 +3,142 @@
 	<head>
 		<meta charset="utf-8" />
 		<title>Apono integration prototype</title>
+		<style>
+			body {
+				font-family: system-ui, sans-serif;
+				max-width: 48rem;
+				margin: 2rem auto;
+				padding: 0 1rem;
+			}
+			section {
+				border: 1px solid #ccc;
+				border-radius: 8px;
+				padding: 0.5rem 1rem 1rem;
+				margin-bottom: 1rem;
+			}
+			input,
+			textarea {
+				width: 100%;
+				box-sizing: border-box;
+				margin-bottom: 0.5rem;
+				font-family: monospace;
+			}
+			output {
+				display: block;
+				white-space: pre-wrap;
+				word-break: break-all;
+				font-family: monospace;
+				background: #f4f4f4;
+				padding: 0.5rem;
+				border-radius: 4px;
+				min-height: 1.25rem;
+			}
+			output.error {
+				background: #fbeaea;
+				color: #8b1a1a;
+			}
+		</style>
 	</head>
 	<body>
 		<h1>Hello from apono</h1>
 
-		<p>
-			Sends a message to the 1Password extension, which responds with the
-			message uppercased.
-		</p>
+		<section>
+			<h2>Uppercase (round-trip smoke test)</h2>
+			<input id="uppercase-message" type="text" value="hello from the page" />
+			<button id="uppercase-send">Send to extension</button>
+			<output id="uppercase-response">(none yet)</output>
+		</section>
 
-		<input id="message" type="text" value="hello from the page" />
-		<button id="send">Send to extension</button>
+		<section>
+			<h2>Encrypt with account public key</h2>
+			<input id="encrypt-message" type="text" value="secret message" />
+			<button id="encrypt-send">Encrypt</button>
+			<output id="encrypt-response">(none yet)</output>
+		</section>
 
-		<p>Response: <output id="response">(none yet)</output></p>
+		<section>
+			<h2>Decrypt with account private key</h2>
+			<p>Paste a JWE below — encrypting above fills this in automatically.</p>
+			<textarea id="decrypt-jwe" rows="6" placeholder='{"kid":...}'></textarea>
+			<button id="decrypt-send">Decrypt</button>
+			<output id="decrypt-response">(none yet)</output>
+		</section>
 
 		<script>
 			// Event names must match the b5x apono integration: it listens on
-			// "apono.1p-prototype" and responds on "apono.1p-prototype-response".
+			// "apono.1p-prototype" / "apono.1p-encrypt" / "apono.1p-decrypt" and
+			// responds on the same names suffixed with "-response".
+			const byId = (id) => document.getElementById(id);
+
+			const showResult = (outputEl, text, isError) => {
+				outputEl.textContent = text;
+				outputEl.classList.toggle("error", !!isError);
+			};
+
+			const dispatchTo1Password = (eventLabel, detail) => {
+				document.dispatchEvent(
+					new CustomEvent(`apono.${eventLabel}`, { detail }),
+				);
+			};
+
+			// --- Uppercase (original prototype channel; no error events) ---
 			document.addEventListener("apono.1p-prototype-response", (event) => {
-				document.getElementById("response").textContent =
+				showResult(
+					byId("uppercase-response"),
 					event.detail && typeof event.detail.message === "string"
 						? event.detail.message
-						: `(unexpected response: ${JSON.stringify(event.detail)})`;
+						: `(unexpected response: ${JSON.stringify(event.detail)})`,
+				);
+			});
+			byId("uppercase-send").addEventListener("click", () => {
+				dispatchTo1Password("1p-prototype", {
+					message: byId("uppercase-message").value,
+				});
 			});
 
-			document.getElementById("send").addEventListener("click", () => {
-				document.dispatchEvent(
-					new CustomEvent("apono.1p-prototype", {
-						detail: { message: document.getElementById("message").value },
-					}),
-				);
+			// --- Encrypt: { message } -> { ok: true, result: { jwe } } ---
+			document.addEventListener("apono.1p-encrypt-response", (event) => {
+				const detail = event.detail;
+				if (detail && detail.ok) {
+					const jweJson = JSON.stringify(detail.result.jwe, null, 2);
+					showResult(byId("encrypt-response"), jweJson);
+					byId("decrypt-jwe").value = jweJson;
+				} else {
+					showResult(
+						byId("encrypt-response"),
+						`Error: ${detail ? detail.error : "no detail"}`,
+						true,
+					);
+				}
+			});
+			byId("encrypt-send").addEventListener("click", () => {
+				dispatchTo1Password("1p-encrypt", {
+					message: byId("encrypt-message").value,
+				});
+			});
+
+			// --- Decrypt: { jwe } -> { ok: true, result: { message } } ---
+			document.addEventListener("apono.1p-decrypt-response", (event) => {
+				const detail = event.detail;
+				if (detail && detail.ok) {
+					showResult(byId("decrypt-response"), detail.result.message);
+				} else {
+					showResult(
+						byId("decrypt-response"),
+						`Error: ${detail ? detail.error : "no detail"}`,
+						true,
+					);
+				}
+			});
+			byId("decrypt-send").addEventListener("click", () => {
+				let jwe;
+				try {
+					jwe = JSON.parse(byId("decrypt-jwe").value);
+				} catch {
+					showResult(byId("decrypt-response"), "Error: not valid JSON", true);
+					return;
+				}
+				dispatchTo1Password("1p-decrypt", { jwe });
 			});
 		</script>
 	</body>

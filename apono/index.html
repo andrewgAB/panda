@@ -1,7 +1,39 @@
-<HTML>
-<HEAD>
-</HEAD>
-<BODY>
-Hello from apono
-</BODY>
-</HTML>
+<!doctype html>
+<html>
+	<head>
+		<meta charset="utf-8" />
+		<title>Apono integration prototype</title>
+	</head>
+	<body>
+		<h1>Hello from apono</h1>
+
+		<p>
+			Sends a message to the 1Password extension, which responds with the
+			message uppercased.
+		</p>
+
+		<input id="message" type="text" value="hello from the page" />
+		<button id="send">Send to extension</button>
+
+		<p>Response: <output id="response">(none yet)</output></p>
+
+		<script>
+			// Event names must match the b5x apono integration: it listens on
+			// "apono.1p-prototype" and responds on "apono.1p-prototype-response".
+			document.addEventListener("apono.1p-prototype-response", (event) => {
+				document.getElementById("response").textContent =
+					event.detail && typeof event.detail.message === "string"
+						? event.detail.message
+						: `(unexpected response: ${JSON.stringify(event.detail)})`;
+			});
+
+			document.getElementById("send").addEventListener("click", () => {
+				document.dispatchEvent(
+					new CustomEvent("apono.1p-prototype", {
+						detail: { message: document.getElementById("message").value },
+					}),
+				);
+			});
+		</script>
+	</body>
+</html>
